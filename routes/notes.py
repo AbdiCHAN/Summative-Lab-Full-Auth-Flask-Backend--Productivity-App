@@ -1,8 +1,13 @@
 from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity
+from marshmallow import ValidationError
 from models import db, Note, User
+from utils.schemas import NoteSchema, NoteUpdateSchema
 
 notes_bp = Blueprint('notes', __name__, url_prefix='/notes')
+
+note_schema = NoteSchema()
+note_update_schema = NoteUpdateSchema()
 
 
 @notes_bp.route('', methods=['GET'])
@@ -67,18 +72,18 @@ def get_note(note_id):
 def create_note():
     user_id = get_jwt_identity()
 
-    data = request.get_json()
+    json_data = request.get_json()
 
-    if not data:
+    if not json_data:
         return jsonify({'error': 'No input data provided'}), 400
 
-    title = data.get('title')
-
-    if not title:
-        return jsonify({'error': 'Title is required'}), 400
+    try:
+        data = note_schema.load(json_data)
+    except ValidationError as err:
+        return jsonify({'error': 'Validation error', 'messages': err.messages}), 400
 
     note = Note(
-        title=title,
+        title=data.get('title'),
         content=data.get('content'),
         category=data.get('category', 'general'),
         is_pinned=data.get('is_pinned', False),
@@ -107,10 +112,15 @@ def update_note(note_id):
     if note.user_id != user_id:
         return jsonify({'error': 'Access forbidden'}), 403
 
-    data = request.get_json()
+    json_data = request.get_json()
 
-    if not data:
+    if not json_data:
         return jsonify({'error': 'No input data provided'}), 400
+
+    try:
+        data = note_update_schema.load(json_data)
+    except ValidationError as err:
+        return jsonify({'error': 'Validation error', 'messages': err.messages}), 400
 
     if 'title' in data:
         note.title = data['title']

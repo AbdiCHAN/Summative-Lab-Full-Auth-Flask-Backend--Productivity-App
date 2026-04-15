@@ -6,27 +6,31 @@ from flask_jwt_extended import (
     get_jwt_identity,
     get_jwt
 )
+from marshmallow import ValidationError
 from models import db, User
+from utils.schemas import UserSchema, LoginSchema
 
 auth_bp = Blueprint('auth', __name__, url_prefix='/auth')
+
+user_schema = UserSchema()
+login_schema = LoginSchema()
 
 
 @auth_bp.route('/signup', methods=['POST'])
 def signup():
-    data = request.get_json()
+    json_data = request.get_json()
 
-    if not data:
+    if not json_data:
         return jsonify({'error': 'No input data provided'}), 400
+
+    try:
+        data = user_schema.load(json_data)
+    except ValidationError as err:
+        return jsonify({'error': 'Validation error', 'messages': err.messages}), 400
 
     username = data.get('username')
     email = data.get('email')
     password = data.get('password')
-
-    if not username or not email or not password:
-        return jsonify({'error': 'Username, email, and password are required'}), 400
-
-    if len(password) < 6:
-        return jsonify({'error': 'Password must be at least 6 characters'}), 400
 
     if User.query.filter_by(username=username).first():
         return jsonify({'error': 'Username already exists'}), 400
@@ -53,16 +57,18 @@ def signup():
 
 @auth_bp.route('/login', methods=['POST'])
 def login():
-    data = request.get_json()
+    json_data = request.get_json()
 
-    if not data:
+    if not json_data:
         return jsonify({'error': 'No input data provided'}), 400
+
+    try:
+        data = login_schema.load(json_data)
+    except ValidationError as err:
+        return jsonify({'error': 'Validation error', 'messages': err.messages}), 400
 
     username = data.get('username')
     password = data.get('password')
-
-    if not username or not password:
-        return jsonify({'error': 'Username and password are required'}), 400
 
     user = User.query.filter_by(username=username).first()
 
